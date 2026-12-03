@@ -47,12 +47,22 @@ class PresetGenMenuShaderTests(unittest.TestCase):
                 preset_owner_name='second-preset',
                 vprint=lambda *args, **kwargs: None,
             )
+            formatted = generate_menu_shaders(
+                pipeline_objs=[pipeline],
+                shader_root_abs=output_root,
+                parameter_root_abs=os.path.join(output_root, 'menus', 'parameters'),
+                shader_ext='.slang',
+                preset_owner_name='formatted-preset',
+                vprint=lambda *args, **kwargs: None,
+                menu_shader_format='R8G8B8A8_UNORM',
+            )
 
             self.assertEqual(first['with_ext'], second['with_ext'])
+            self.assertNotEqual(first['with_ext'], formatted['with_ext'])
             manifest_path = os.path.join(output_root, 'menus', 'menu-manifest.json')
             with open(manifest_path, 'r', encoding='utf-8') as f:
                 manifest = json.load(f)
-            self.assertEqual(len(manifest['entries']), 1)
+            self.assertEqual(len(manifest['entries']), 2)
 
     def test_generate_menu_shaders_creates_distinct_files_for_distinct_includes(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -167,11 +177,14 @@ class PresetGenMenuShaderTests(unittest.TestCase):
             with open(output_path, 'r', encoding='utf-8') as fh:
                 self.assertEqual(fh.read(), 'updated\n')
 
-    def test_generate_menu_shaders_uses_repo_menu_base_include_for_non_slang_extensions(self):
+    def test_generate_menu_shaders_inlines_stock_menu_base_for_non_slang_extensions(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             source_root = os.path.join(temp_dir, 'source')
             output_root = os.path.join(temp_dir, 'output')
-            _write_text(os.path.join(source_root, 'menus', 'menu-base.slang'), '#version 450\n')
+            _write_text(
+                os.path.join(source_root, 'menus', 'menu-base.slang'),
+                '#version 450\nvoid main() {}\n',
+            )
             _write_text(os.path.join(source_root, 'menus', 'parameters', 'alpha.inc'), '// alpha\n')
             _write_text(
                 os.path.join(source_root, 'core.frag'),
@@ -187,12 +200,17 @@ class PresetGenMenuShaderTests(unittest.TestCase):
                 shader_ext='.frag',
                 preset_owner_name='preset',
                 vprint=lambda *args, **kwargs: None,
+                menu_shader_format='R8G8B8A8_UNORM',
+                include_debug_header=True,
             )
 
             generated_shader = os.path.join(output_root, mapping['with_ext'].replace('/', os.sep))
             with open(generated_shader, 'r', encoding='utf-8') as fh:
                 contents = fh.read()
-            self.assertIn('#include "menu-base.slang"', contents)
+            self.assertIn('#pragma format R8G8B8A8_UNORM', contents)
+            self.assertIn('#pragma parameter DEBUG_MENU_HEADER ', contents)
+            self.assertIn('void main()', contents)
+            self.assertNotIn('#include "menu-base.slang"', contents)
             self.assertNotIn('#include "menus/menu-base.slang"', contents)
             self.assertNotIn('#include "menus/menu-base.frag"', contents)
 
@@ -215,6 +233,14 @@ class PresetGenMenuShaderTests(unittest.TestCase):
             with open(preset_out, 'r', encoding='utf-8') as f:
                 lines = [line.strip() for line in f.readlines() if line.strip()]
             self.assertIn('shader0 = ../../shaders/menus/', ''.join(lines))
+            self.assertIn('alias0 = "Menu"', lines)
+            menu_shader_ref = next(line.split(' = ', 1)[1] for line in lines if line.startswith('shader0 = '))
+            menu_shader = os.path.normpath(os.path.join(os.path.dirname(preset_out), menu_shader_ref))
+            with open(menu_shader, 'r', encoding='utf-8') as f:
+                menu_shader_source = f.read()
+            self.assertIn('#pragma format R8G8B8A8_UNORM', menu_shader_source)
+            self.assertIn('#pragma parameter DEBUG_MENU_HEADER ', menu_shader_source)
+            self.assertIn('layout(location = 0) in vec4 Position;', menu_shader_source)
             shaders_line = next(line for line in lines if line.startswith('shaders = '))
             shader_count = int(shaders_line.split('=', 1)[1].strip())
             shader_lines = [line for line in lines if line.startswith('shader') and line[6:7].isdigit() and ' = ' in line]

@@ -6,8 +6,8 @@ PresetGen is a Python tool for generating RetroArch slang preset files from stru
 - Compose presets from modular pipeline and parameter set JSON files
 - Uses a user-supplied config JSON for `root_path`, `pipeline_root`, and `parameter_root`
 - Synchronizes base shaders to `out/shaders` in a parallel-safe way
-- Automatically prepends a generated menu shader to every preset (pipeline JSON does not need menu stages)
-- Generates menu shaders by content signature, deduplicates identical menu include sets, and records mappings in `out/shaders/menus/menu-manifest.json`
+- Automatically prepends a generated stock menu shader to every preset (pipeline JSON does not need menu stages)
+- Generates menu shaders by content signature, inlining the stock menu shader implementation and deduplicating identical menu include sets
 - Writes generated preset files under `out/presets/<type>/`
 - Automatic shader index assignment and option handling
 - Handles per-shader and global parameters
@@ -36,9 +36,14 @@ Config file example (`example_presetgen.json`):
 {
   "root_path": "shaders",
   "pipeline_root": "pipelines",
-  "parameter_root": "params"
+  "parameter_root": "params",
+  "menu_shader_name": "Menu",
+  "menu_shader_format": "R8G8B8A8_UNORM",
+  "menu_shader_include_debug_header": true
 }
 ```
+
+`menu_shader_name` sets the generated menu pass alias, `menu_shader_format` sets the stock shader's `#pragma format`, and `menu_shader_include_debug_header` controls whether its debug parameter header is included. These menu settings are optional.
 
 ## Project Structure
 - `presetgen.py` : Main generation script
