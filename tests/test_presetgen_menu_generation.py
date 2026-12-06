@@ -214,6 +214,53 @@ class PresetGenMenuShaderTests(unittest.TestCase):
             self.assertNotIn('#include "menus/menu-base.slang"', contents)
             self.assertNotIn('#include "menus/menu-base.frag"', contents)
 
+    def test_debug_header_follows_parameter_includes_and_updates_existing_shader(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            shader_root = os.path.join(temp_dir, 'shaders')
+            parameters = os.path.join(shader_root, 'menus', 'parameters')
+            _write_text(os.path.join(shader_root, 'menus', 'menu-base.slang'),
+                        '#version 450\n#pragma stage vertex\n')
+            _write_text(os.path.join(parameters, 'alpha.inc'), '// alpha\n')
+            _write_text(os.path.join(parameters, 'beta.inc'), '// beta\n')
+            _write_text(os.path.join(shader_root, 'core.slang'),
+                        '#include "menus/parameters/beta.inc"\n'
+                        '#include "menus/parameters/alpha.inc"\n')
+            pipeline = SimpleNamespace(data={'shaders': {'core': 'core'}})
+
+            def generate(include_debug_header):
+                return generate_menu_shaders(
+                    pipeline_objs=[pipeline],
+                    shader_root_abs=shader_root,
+                    parameter_root_abs=parameters,
+                    shader_ext='.slang',
+                    preset_owner_name='preset',
+                    vprint=lambda *args, **kwargs: None,
+                    include_debug_header=include_debug_header,
+                )
+
+            mapping = generate(True)
+            path = os.path.join(shader_root, mapping['with_ext'].replace('/', os.sep))
+            with open(path, 'r', encoding='utf-8') as f:
+                contents = f.read()
+            header = '#pragma parameter DEBUG_MENU_HEADER "=== Debug Menu ===" 0.0 0.0 0.0 0.0'
+            lines = contents.splitlines()
+            self.assertLess(lines.index('#include "parameters/alpha.inc"'), lines.index(header))
+            self.assertLess(lines.index('#include "parameters/beta.inc"'), lines.index(header))
+            self.assertLess(lines.index(header), lines.index('#pragma stage vertex'))
+            self.assertEqual(lines.count(header), 1)
+
+            old_lines = [line for line in lines if line != header]
+            old_lines.insert(2, header)
+            _write_text(path, '\n'.join(old_lines) + '\n')
+            self.assertEqual(generate(True), mapping)
+            with open(path, 'r', encoding='utf-8') as f:
+                self.assertEqual(f.read(), contents)
+
+            without_header = generate(False)
+            without_path = os.path.join(shader_root, without_header['with_ext'].replace('/', os.sep))
+            with open(without_path, 'r', encoding='utf-8') as f:
+                self.assertNotIn(header, f.read())
+
     def test_main_automatically_prepends_menu_shader(self):
         repo_root = os.path.normpath(os.path.join(os.path.dirname(__file__), '..'))
         with tempfile.TemporaryDirectory() as temp_dir:

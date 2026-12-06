@@ -43,7 +43,7 @@ Config file example (`example_presetgen.json`):
 }
 ```
 
-`menu_shader_name` sets the generated menu pass alias, `menu_shader_format` sets the stock shader's `#pragma format`, and `menu_shader_include_debug_header` controls whether its debug parameter header is included. These menu settings are optional.
+`menu_shader_name` sets the generated menu pass alias, `menu_shader_format` sets the stock shader's `#pragma format`, and `menu_shader_include_debug_header` controls whether its debug parameter header is included after the parameter includes. These menu settings are optional.
 
 ## Project Structure
 - `presetgen.py` : Main generation script
